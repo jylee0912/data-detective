@@ -169,7 +169,7 @@ An aspiring Data Scientist and Data Analyst interested in data analytics, machin
 
 - [LinkedIn](https://linkedin.com/in/jia-yee-lee-76051824a/)
 - [GitHub](https://github.com/jylee0912)
-- [Tableau] (https://public.tableau.com/app/profile/jia.yee.lee/vizzes)
+- [Tableau](https://public.tableau.com/app/profile/jia.yee.lee/vizzes)
 
 ---
 
