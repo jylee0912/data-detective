@@ -152,7 +152,7 @@ http://localhost:8501
 
 Explore the application here:
 
-**[Data Detective – Interactive Data Analysis Tool](YOUR_DEPLOYED_WEBSITE_URL)**
+**[Data Detective – Interactive Data Analysis Tool](https://data-detective-dn9hxeem2i2ayb5yintw44.streamlit.app/)**
 
 ## Future Enhancements
 
