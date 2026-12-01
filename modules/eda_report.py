@@ -3,6 +3,7 @@ from datetime import datetime
 from modules.outlier_detection import detect_outliers_iqr, create_outlier_boxplots
 from modules.missing_values import create_missing_value_chart
 from modules.visualisation import create_correlation_heatmap, create_histogram, create_bar_chart
+from modules.ai_insights import generate_ai_insights
 import html
 
 def generate_eda_report(df, file_name, cleaning_history=None):
@@ -309,12 +310,6 @@ def generate_eda_report(df, file_name, cleaning_history=None):
         ]
     })
 
-    # Convert automatic insights into HTML
-    quality_insights_html = "".join(
-        f"<li>{html.escape(insight)}</li>"
-        for insight in quality_insights
-    )
-
     # Automatic correlation insights
     correlation_insights = []
 
@@ -355,12 +350,6 @@ def generate_eda_report(df, file_name, cleaning_history=None):
             "No strong correlations (|r| ≥ 0.7) were detected "
             "between numerical columns."
         )
-
-    # Convert correlation insights into HTML
-    correlation_insights_html = "".join(
-        f"<li>{html.escape(insight)}</li>"
-        for insight in correlation_insights
-    )
 
     # Automatic distribution insights
     distribution_insights = []
@@ -411,12 +400,6 @@ def generate_eda_report(df, file_name, cleaning_history=None):
             "There are insufficient numerical data points "
             "to analyse distributions."
         )
-
-    # Convert distribution insights into HTML
-    distribution_insights_html = "".join(
-        f"<li>{html.escape(insight)}</li>"
-        for insight in distribution_insights
-    )
 
     # Automatic categorical insights
     categorical_insights = []
@@ -475,12 +458,6 @@ def generate_eda_report(df, file_name, cleaning_history=None):
             "No notable categorical distribution patterns "
             "were detected."
         )
-
-    # Convert categorical insights into HTML
-    categorical_insights_html = "".join(
-        f"<li>{html.escape(insight)}</li>"
-        for insight in categorical_insights
-    )
 
     # Key findings summary
     key_findings = []
@@ -702,9 +679,135 @@ def generate_eda_report(df, file_name, cleaning_history=None):
             "Proceed with exploratory analysis and further modelling."
         )
 
-    # Convert recommendations into HTML
+    # Prepare structured EDA results for Gemini
+    # Only aggregated statistics and existing insights are sent.
+    analysis_data = {
+        "dataset_overview": {
+            "rows": len(df),
+            "columns": len(df.columns),
+            "numerical_columns": len(
+                df.select_dtypes(include=["number"]).columns
+            ),
+            "categorical_columns": len(
+                df.select_dtypes(
+                    include=["object", "category", "bool", "string"]
+                ).columns
+            )
+        },
+
+        "data_quality": {
+            "total_missing_values": total_missing,
+            "missing_percentage": round(missing_percentage, 2),
+            "duplicate_rows": duplicate_count,
+            "duplicate_percentage": round(duplicate_percentage, 2),
+            "total_potential_outliers": total_outliers,
+            "outlier_details": (
+                outlier_results[
+                    ["Column Name", "Outlier Count", "Outlier Percentage (%)"]
+                ].head(30).to_dict(orient="records")
+                if not outlier_results.empty
+                else []
+            )
+        },
+
+        "data_quality_insights": quality_insights[:30],
+        "correlation_insights": correlation_insights[:30],
+        "numerical_distribution_insights": distribution_insights[:30],
+        "categorical_distribution_insights": categorical_insights[:30],
+        "key_findings": key_findings[:30],
+        "existing_recommendations": recommendations[:30],
+
+        "cleaning_history": [
+            {
+                "operation": entry.get("Operation"),
+                "impact": entry.get("Impact")
+            }
+            for entry in cleaning_history[-20:]
+        ],
+
+        "data_quality_status": data_quality_status
+    }
+
+    # Generate AI insights using Gemini
+    ai_result = generate_ai_insights(analysis_data)
+
+    # Keep rule-based insights as fallback
+    if ai_result:
+        # Extract the successful model name and its insights
+        ai_model_name = ai_result["model"]
+        ai_insights = ai_result["insights"]
+
+        executive_summary = (
+            ai_insights.get("executive_summary")
+            or executive_summary
+        )
+
+        quality_insights = (
+            ai_insights.get("data_quality_insights")
+            or quality_insights
+        )
+
+        correlation_insights = (
+            ai_insights.get("correlation_insights")
+            or correlation_insights
+        )
+
+        distribution_insights = (
+            ai_insights.get("numerical_distribution_insights")
+            or distribution_insights
+        )
+
+        categorical_insights = (
+            ai_insights.get("categorical_distribution_insights")
+            or categorical_insights
+        )
+
+        key_findings = (
+            ai_insights.get("key_findings")
+            or key_findings
+        )
+
+        recommendations = (
+            ai_insights.get("recommendations")
+            or recommendations
+        )
+
+        insight_source = (
+            f"Gemini AI-powered insights ({ai_model_name})"
+        )
+
+    else:
+        insight_source = "Rule-based insights"
+
+    # Convert final insights into HTML
+    # These are regenerated because Gemini may have replaced the original lists.
+    quality_insights_html = "".join(
+        f"<li>{html.escape(str(insight))}</li>"
+        for insight in quality_insights
+    )
+
+    correlation_insights_html = "".join(
+        f"<li>{html.escape(str(insight))}</li>"
+        for insight in correlation_insights
+    )
+
+    distribution_insights_html = "".join(
+        f"<li>{html.escape(str(insight))}</li>"
+        for insight in distribution_insights
+    )
+
+    categorical_insights_html = "".join(
+        f"<li>{html.escape(str(insight))}</li>"
+        for insight in categorical_insights
+    )
+
+    key_findings_html = "".join(
+        f"<li>{html.escape(str(insight))}</li>"
+        for insight in key_findings
+    )
+
     recommendations_html = "".join(
-        f"<li>{html.escape(recommendation)}</li>"
+        f"<li>{html.escape(str(recommendation))}</li>"
         for recommendation in recommendations
     )
 
@@ -905,6 +1008,14 @@ def generate_eda_report(df, file_name, cleaning_history=None):
         <h2 id="automatic-insights">3. Automatic Insights</h2>
 
         <h3>Key Findings Summary</h3>
+        <p class="generated">
+            Insight source: {html.escape(insight_source)}
+        </p>
+
+        <h4>Key Findings</h4>
+        <ul class="insights-list">
+            {key_findings_html}
+        </ul>
         <div class="summary-grid">
             <div class="summary-card">
                 <h4>Dataset Overview</h4>

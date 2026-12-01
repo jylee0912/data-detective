@@ -10,6 +10,14 @@ from modules.visualisation import create_histogram, create_boxplot, create_bar_c
 from modules.data_cleaning import handle_missing_values, remove_duplicates, handle_outliers
 from modules.eda_report import generate_eda_report
 
+@st.cache_data(show_spinner=False)
+def cached_eda_report(df, file_name, cleaning_history):
+    return generate_eda_report(
+        df,
+        file_name,
+        cleaning_history=cleaning_history
+    )
+
 # ==========================================
 # 1. PAGE CONFIGURATION
 # ==========================================
@@ -105,7 +113,7 @@ with st.sidebar:
 
     st.divider()
 
-    st.caption("Data Detective v0.1.0")
+    st.caption("Data Detective v0.2.0")
 
 # ==========================================
 # 5. TRACK SIDEBAR PAGE CHANGES
@@ -413,9 +421,9 @@ if page == "Dashboard":
         st.markdown("### 📑 EDA Report")
 
         st.write(
-            "Generate a comprehensive exploratory data analysis "
-            "report with statistical summaries, visualisations "
-            "and automatic insights."
+            "Generate a downloadable exploratory data analysis report "
+            "with statistical summaries, visualisations and AI-powered "
+            "insights. Report generation may take a few moments."
         )
 
         st.button(
@@ -1163,6 +1171,116 @@ elif page == "Data Cleaning":
             )
 
         # ======================================
+        # OUTLIER HANDLING
+        # ======================================
+
+        st.divider()
+
+        st.subheader("Outlier Handling")
+
+        numerical_columns = cleaned_df.select_dtypes(
+            include=["number"]
+        ).columns.tolist()
+
+        if numerical_columns:
+
+            detection_method = st.selectbox(
+                "Outlier Detection Method",
+                ["IQR", "Z-score"],
+                key="cleaning_outlier_method"
+            )
+
+            cleaning_method = st.selectbox(
+                "Cleaning Action",
+                ["Remove rows", "Cap values"],
+                key="cleaning_outlier_action"
+            )
+
+            selected_outlier_columns = st.multiselect(
+                "Select Numerical Columns",
+                numerical_columns,
+                key="cleaning_outlier_columns"
+            )
+
+            threshold = 3.0
+
+            if detection_method == "Z-score":
+
+                threshold = st.number_input(
+                    "Z-score Threshold",
+                    min_value=0.1,
+                    value=3.0,
+                    step=0.5,
+                    key="cleaning_zscore_threshold"
+                )
+
+            if st.button(
+                "Apply Outlier Handling",
+                key="apply_outlier_cleaning"
+            ):
+
+                if not selected_outlier_columns:
+
+                    st.warning(
+                        "Please select at least one numerical column."
+                    )
+
+                else:
+
+                    try:
+
+                        cleaned_df, affected_count = handle_outliers(
+                            cleaned_df,
+                            selected_outlier_columns,
+                            detection_method,
+                            cleaning_method,
+                            threshold
+                        )
+
+                        # Calculate cleaning impact
+                        if cleaning_method == "Remove rows":
+                            impact = f"{affected_count:,} rows removed"
+                        else:
+                            impact = f"{affected_count:,} values capped"
+
+                        # Record cleaning operation
+                        st.session_state.cleaning_history.append({
+                            "Time": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S"),
+                            "Operation": "Outlier Handling",
+                            "Details": (
+                                f"{detection_method} | {cleaning_method} | "
+                                f"Columns: {', '.join(selected_outlier_columns)}"
+                            ),
+                            "Impact": impact
+                        })
+
+                        st.session_state.cleaned_df = cleaned_df
+                        st.rerun()
+
+                        if cleaning_method == "Remove rows":
+
+                            st.success(
+                                f"Successfully removed {affected_count:,} rows containing outliers."
+                            )
+
+                        else:
+
+                            st.success(
+                                f"Successfully capped {affected_count:,} outlier values."
+                            )
+
+                    except Exception as e:
+
+                        st.error(
+                            f"Unable to handle outliers: {e}"
+                        )
+
+        else:
+            st.info(
+                "No numerical columns are available for outlier handling."
+            )
+
+        # ======================================
         # CLEANING HISTORY
         # ======================================
 
@@ -1581,8 +1699,10 @@ elif page == "EDA Report":
 
     st.title("📑 EDA Report")
     st.write(
-        "Generate a downloadable exploratory data analysis report "
-        "for your original or cleaned dataset."
+        "Generate a comprehensive exploratory data analysis report "
+        "with statistical summaries, visualisations, AI-powered insights "
+        "and actionable recommendations generated using Google Gemini. "
+        "Report generation may take a few moments depending on model availability."
     )
 
     if st.session_state.df is None:
@@ -1631,10 +1751,10 @@ elif page == "EDA Report":
             else []
         )
 
-        report_html = generate_eda_report(
+        report_html = cached_eda_report(
             report_df,
             st.session_state.file_name,
-            cleaning_history=cleaning_history
+            cleaning_history
         )
 
         report_filename = (

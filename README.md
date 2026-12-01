@@ -52,6 +52,10 @@ This project was developed to:
 - Includes an executive summary and dataset overview.
 - Presents data quality summary cards.
 - Provides automatically generated insights into missing values, duplicates, outliers, numerical distributions, categorical patterns, and correlations.
+- Uses Google Gemini AI to interpret analysis results and generate contextual insights and actionable recommendations.
+- Supports multiple Gemini models with automatic fallback when a model is temporarily unavailable.
+- Displays the name of the Gemini model used to generate the insights.
+- Retains rule-based insights as a fallback when AI-generated insights are unavailable.
 - Includes recommended next steps based on the analysis findings.
 
 ## 🛠️ Technologies Used
@@ -65,6 +69,7 @@ This project was developed to:
 | Statistical Analysis | SciPy |
 | Excel File Support | OpenPyXL |
 | Development Environment | Jupyter Notebook, IPython Kernel |
+| AI Integration | Google Gemini API, google-genai |
 
 ## 📂 Project Structure
 
@@ -72,13 +77,15 @@ This project was developed to:
 Data-Detective/
 │
 ├── modules/
+│   ├── ai_insights.py
+│   ├── data_cleaning.py
 │   ├── data_loader.py
 │   ├── data_profiler.py
+│   ├── duplicate_analysis.py
+│   ├── eda_report.py
 │   ├── missing_values.py
 │   ├── outlier_detection.py
-│   ├── duplicate_analysis.py
-│   ├── visualisation.py
-│   └── eda_report.py
+│   └── visualisation.py
 │
 ├── sample_data/
 │   └── test_dataset.csv
@@ -136,7 +143,24 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 4. Run the Application
+### 4. Configure Gemini API
+
+Data Detective uses the Google Gemini API to generate AI-powered EDA insights.
+
+1. Obtain an API key from [Google AI Studio](https://aistudio.google.com/apikey).
+2. Create a `.streamlit` folder in the project directory.
+3. Inside the folder, create a `secrets.toml` file.
+4. Add your API key:
+
+```toml
+GEMINI_API_KEY = "YOUR_GEMINI_API_KEY"
+```
+
+Keep your API key private and do not commit `secrets.toml` to GitHub.
+
+If Gemini is unavailable, Data Detective can fall back to rule-based insights.
+
+### 5. Run the Application
 
 ```bash
 streamlit run app.py
@@ -157,7 +181,6 @@ Explore the application here:
 ## Future Enhancements
 
 Potential areas for future development include:
-- AI-powered natural language data exploration.
 - Automated recommendations for data cleaning.
 - More advanced statistical analysis and visualisations.
 

@@ -32,3 +32,6 @@ notebooks/
 
 # local quickstart file
 quickstart.txt
+
+# api key
+.streamlit/secrets.toml
