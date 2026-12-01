@@ -6,6 +6,17 @@ def detect_outliers_iqr(df):
 
     numerical_df = df.select_dtypes(include=["number"])
 
+    columns = [
+        "Column Name",
+        "Q1",
+        "Q3",
+        "IQR",
+        "Lower Bound",
+        "Upper Bound",
+        "Outlier Count",
+        "Outlier Percentage (%)"
+    ]
+
     results = []
 
     for column in numerical_df.columns:
@@ -38,12 +49,22 @@ def detect_outliers_iqr(df):
             ) if len(numerical_df) > 0 else 0
         })
 
-    return pd.DataFrame(results)
+    return pd.DataFrame(results, columns=columns)
+
 
 def detect_outliers_zscore(df, threshold=3):
     """Detect potential outliers using the Z-score method."""
 
     numerical_df = df.select_dtypes(include=["number"])
+
+    columns = [
+        "Column Name",
+        "Mean",
+        "Standard Deviation",
+        "Threshold",
+        "Outlier Count",
+        "Outlier Percentage (%)"
+    ]
 
     results = []
 
@@ -73,7 +94,8 @@ def detect_outliers_zscore(df, threshold=3):
             ) if len(numerical_df) > 0 else 0
         })
 
-    return pd.DataFrame(results)
+    return pd.DataFrame(results, columns=columns)
+
 
 def compare_outlier_methods(df, threshold=3):
     """Compare IQR and Z-score outlier detection results."""
@@ -82,6 +104,17 @@ def compare_outlier_methods(df, threshold=3):
     zscore_results = detect_outliers_zscore(
         df, threshold=threshold
     )
+
+    comparison_columns = [
+        "Column Name",
+        "Outlier Count_IQR",
+        "Outlier Percentage (%)_IQR",
+        "Outlier Count_Z-score",
+        "Outlier Percentage (%)_Z-score"
+    ]
+
+    if iqr_results.empty or zscore_results.empty:
+        return pd.DataFrame(columns=comparison_columns)
 
     comparison = iqr_results[
         ["Column Name", "Outlier Count",
@@ -96,6 +129,7 @@ def compare_outlier_methods(df, threshold=3):
     )
 
     return comparison
+
 
 def create_outlier_boxplots(df):
     """Create box plots for all numerical columns."""

@@ -95,8 +95,8 @@ with st.sidebar:
             "Dashboard",
             "Data Overview",
             "Data Quality",
-            "Visual Analytics",
             "Data Cleaning",
+            "Visual Analytics",
             "EDA Report"
         ],
         label_visibility="collapsed",
@@ -374,26 +374,6 @@ if page == "Dashboard":
         )
 
     with col3:
-        st.markdown("### 📈 Visual Analytics")
-
-        st.write(
-            "Discover patterns and relationships "
-            "through interactive charts."
-        )
-        
-        st.button(
-            "Explore Visual Analytics →",
-            use_container_width=True,
-            on_click=lambda: st.session_state.update(
-                {"navigation": "Visual Analytics"}
-            )
-        )
-
-    st.write("")
-
-    col1, col2 = st.columns(2)
-
-    with col1:
         st.markdown("### 🧹 Data Cleaning")
 
         st.write(
@@ -406,6 +386,26 @@ if page == "Dashboard":
             use_container_width=True,
             on_click=lambda: st.session_state.update(
                 {"navigation": "Data Cleaning"}
+            )
+        )
+        
+    st.write("")
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        st.markdown("### 📈 Visual Analytics")
+
+        st.write(
+            "Discover patterns and relationships "
+            "through interactive charts."
+        )
+        
+        st.button(
+            "Explore Visual Analytics →",
+            use_container_width=True,
+            on_click=lambda: st.session_state.update(
+                {"navigation": "Visual Analytics"}
             )
         )
 
@@ -786,9 +786,539 @@ elif page == "Data Quality":
             "to perform data quality analysis."
         )
 
+# ==========================================
+# 11. DATA CLEANING PAGE
+# ==========================================
+
+elif page == "Data Cleaning":
+
+    st.title("🧹 Data Cleaning")
+
+    st.write(
+        "Clean your dataset while preserving the original uploaded data."
+    )
+
+    st.divider()
+
+    if df is not None:
+
+        cleaned_df = st.session_state.cleaned_df
+
+        st.subheader("Dataset Status")
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+            st.metric(
+                "Original Dataset",
+                f"{len(df):,} rows × {len(df.columns):,} columns"
+            )
+
+        with col2:
+            st.metric(
+                "Working Dataset",
+                f"{len(cleaned_df):,} rows × {len(cleaned_df.columns):,} columns"
+            )
+
+        st.info(
+            "The original dataset is preserved. "
+            "Cleaning operations will be applied to the working dataset."
+        )
+
+        st.divider()
+
+        st.subheader("Missing Value Handling")
+
+        # Identify columns containing missing values
+        missing_columns = cleaned_df.columns[
+            cleaned_df.isna().any()
+        ].tolist()
+
+        if missing_columns:
+
+            st.write(
+                "Select a method and the columns you want to clean."
+            )
+
+            method = st.selectbox(
+                "Cleaning Method",
+                [
+                    "Remove rows",
+                    "Remove columns",
+                    "Mean",
+                    "Median",
+                    "Mode",
+                    "Custom Value"
+                ],
+                key="missing_cleaning_method"
+            )
+
+            # Restrict mean and median to numerical columns
+            if method in ["Mean", "Median"]:
+
+                available_columns = [
+                    column for column in missing_columns
+                    if pd.api.types.is_numeric_dtype(cleaned_df[column])
+                ]
+
+            else:
+
+                available_columns = missing_columns
+
+            if available_columns:
+
+                selected_columns = st.multiselect(
+                    "Select Columns",
+                    available_columns,
+                    key="missing_cleaning_columns"
+                )
+
+                fill_value = None
+
+                if method == "Custom Value":
+
+                    fill_value = st.text_input(
+                        "Enter Custom Value",
+                        placeholder="e.g. 0 or Unknown",
+                        key="missing_custom_value"
+                    )
+
+                if st.button(
+                    "Apply Cleaning",
+                    key="apply_missing_cleaning"
+                ):
+
+                    if not selected_columns:
+
+                        st.warning(
+                            "Please select at least one column."
+                        )
+
+                    elif method == "Custom Value" and not fill_value.strip():
+
+                        st.warning(
+                            "Please enter a custom value."
+                        )
+
+                    else:
+
+                        try:
+
+                            # Capture the dataset status before cleaning
+                            rows_before = len(cleaned_df)
+                            columns_before = len(cleaned_df.columns)
+                            missing_before = int(
+                                cleaned_df[selected_columns].isna().sum().sum()
+                            )
+
+                            # Capture dataset status before cleaning
+                            rows_before = len(cleaned_df)
+                            columns_before = len(cleaned_df.columns)
+                            missing_before = int(
+                                cleaned_df[selected_columns].isna().sum().sum()
+                            )
+
+                            # Apply missing value handling
+                            cleaned_df = handle_missing_values(
+                                cleaned_df,
+                                selected_columns,
+                                method,
+                                fill_value
+                            )
+
+                            # Calculate cleaning impact
+                            if method == "Remove rows":
+                                impact = f"{rows_before - len(cleaned_df):,} rows removed"
+
+                            elif method == "Remove columns":
+                                impact = f"{columns_before - len(cleaned_df.columns):,} columns removed"
+
+                            else:
+                                impact = f"{missing_before:,} missing values handled"
+
+                            # Record cleaning operation
+                            st.session_state.cleaning_history.append({
+                                "Time": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S"),
+                                "Operation": "Missing Value Handling",
+                                "Details": f"{method} | Columns: {', '.join(selected_columns)}",
+                                "Impact": impact
+                            })
+
+                            st.session_state.cleaned_df = cleaned_df
+                            st.rerun()
+
+                            st.success(
+                                "Missing value cleaning applied successfully!"
+                            )
+
+                        except Exception as e:
+
+                            st.error(
+                                f"Unable to clean the selected columns: {e}"
+                            )
+
+            else:
+
+                st.info(
+                    "No numerical columns with missing values are available."
+                )
+
+        else:
+
+            st.success(
+                "No missing values found in the working dataset."
+            )
+
+        # ======================================
+        # DUPLICATE REVIEW AND REMOVAL
+        # ======================================
+
+        st.divider()
+
+        st.subheader("Duplicate Row Review")
+
+        # Identify all rows belonging to duplicate groups
+        duplicate_mask = cleaned_df.duplicated(keep=False)
+
+        # Count subsequent duplicate occurrences
+        duplicate_count = int(
+            cleaned_df.duplicated(keep="first").sum()
+        )
+
+        # Identify positions of all rows in duplicate groups
+        duplicate_positions = [
+            i for i, is_duplicate in enumerate(duplicate_mask)
+            if is_duplicate
+        ]
+
+        col1, col2, col3 = st.columns(3)
+
+        with col1:
+            st.metric(
+                "Duplicate Rows",
+                f"{duplicate_count:,}"
+            )
+
+        with col2:
+            st.metric(
+                "Rows in Duplicate Groups",
+                f"{len(duplicate_positions):,}"
+            )
+
+        with col3:
+            st.metric(
+                "Rows Before Cleaning",
+                f"{len(cleaned_df):,}"
+            )
+
+        if duplicate_count > 0:
+
+            st.info(
+                "Review the records below before removing duplicates. "
+                "Rows are initially marked for removal when they are "
+                "subsequent occurrences of an identical record. "
+                "You can change the selections before applying cleaning."
+            )
+
+            # Prepare duplicate records for review
+            duplicate_review_df = cleaned_df.iloc[
+                duplicate_positions
+            ].copy().reset_index(drop=True)
+
+            # Add original row numbers (1-based)
+            duplicate_review_df.insert(
+                0,
+                "Row Number",
+                [position + 1 for position in duplicate_positions]
+            )
+
+            # Mark subsequent duplicate occurrences for removal
+            duplicate_review_df.insert(
+                0,
+                "Remove?",
+                [
+                    bool(cleaned_df.duplicated(
+                        keep="first"
+                    ).iloc[position])
+                    for position in duplicate_positions
+                ]
+            )
+
+            st.write(
+                "### Review Duplicate Records"
+            )
+
+            st.caption(
+                "Edit the Remove? checkbox to decide which rows "
+                "you want to remove. Unchecked rows will be retained."
+            )
+
+            edited_duplicate_df = st.data_editor(
+                duplicate_review_df,
+                width="stretch",
+                hide_index=True,
+                disabled=["Row Number"],
+                column_config={
+                    "Remove?": st.column_config.CheckboxColumn(
+                        "Remove?",
+                        help="Select this row if you want to remove it.",
+                        default=False
+                    ),
+                    "Row Number": st.column_config.NumberColumn(
+                        "Original Row Number",
+                        format="%d",
+                        help="Row position in the current working dataset."
+                    )
+                },
+                key=(
+                    f"duplicate_review_{len(cleaned_df)}_"
+                    f"{len(cleaned_df.columns)}"
+                )
+            )
+
+            # Count selected rows
+            selected_rows = edited_duplicate_df[
+                edited_duplicate_df["Remove?"]
+            ]
+
+            selected_count = len(selected_rows)
+
+            st.write(
+                f"**Rows selected for removal: {selected_count:,}**"
+            )
+
+            if selected_count > 0:
+
+                if st.button(
+                    f"Remove Selected Rows ({selected_count:,})",
+                    key="remove_selected_duplicates",
+                    type="primary"
+                ):
+
+                    try:
+
+                        # Get original row positions to remove
+                        positions_to_remove = set(
+                            selected_rows["Row Number"].astype(int) - 1
+                        )
+
+                        # Keep all rows except selected positions
+                        keep_mask = [
+                            i not in positions_to_remove
+                            for i in range(len(cleaned_df))
+                        ]
+
+                        rows_before = len(cleaned_df)
+
+                        cleaned_df = cleaned_df.iloc[
+                            keep_mask
+                        ].copy()
+
+                        removed_count = (
+                            rows_before - len(cleaned_df)
+                        )
+
+                        # Record cleaning operation
+                        st.session_state.cleaning_history.append({
+                            "Time": pd.Timestamp.now().strftime(
+                                "%Y-%m-%d %H:%M:%S"
+                            ),
+                            "Operation": "Duplicate Removal",
+                            "Details": (
+                                "Manually selected duplicate rows | "
+                                f"Original row numbers: "
+                                f"{', '.join(map(str, sorted(
+                                    positions_to_remove
+                                ) if False else sorted(
+                                    position + 1
+                                    for position in positions_to_remove
+                                )))}"
+                            ),
+                            "Impact": (
+                                f"{removed_count:,} rows removed"
+                            )
+                        })
+
+                        st.session_state.cleaned_df = cleaned_df
+
+                        st.rerun()
+
+                    except Exception as e:
+
+                        st.error(
+                            f"Unable to remove selected rows: {e}"
+                        )
+
+            else:
+
+                st.info(
+                    "No rows are selected for removal. "
+                    "All duplicate records will remain in your dataset."
+                )
+
+        else:
+
+            st.success(
+                "No duplicate rows found in the working dataset."
+            )
+
+        # ======================================
+        # CLEANING HISTORY
+        # ======================================
+
+        st.divider()
+        st.subheader("Cleaning History")
+
+        if st.session_state.cleaning_history:
+
+            history_df = pd.DataFrame(
+                st.session_state.cleaning_history
+            )
+
+            st.dataframe(
+                history_df,
+                width="stretch",
+                hide_index=True
+            )
+
+            st.divider()
+
+            st.subheader("Download Cleaning History")
+
+            col1, col2 = st.columns(2)
+
+            with col1:
+
+                csv_history = history_df.to_csv(
+                    index=False
+                ).encode("utf-8-sig")
+
+                st.download_button(
+                    label="Download History as CSV",
+                    data=csv_history,
+                    file_name="cleaning_history.csv",
+                    mime="text/csv",
+                    use_container_width=True
+                )
+
+            with col2:
+
+                from io import BytesIO
+
+                excel_buffer = BytesIO()
+
+                with pd.ExcelWriter(
+                    excel_buffer,
+                    engine="openpyxl"
+                ) as writer:
+
+                    history_df.to_excel(
+                        writer,
+                        index=False,
+                        sheet_name="Cleaning History"
+                    )
+
+                st.download_button(
+                    label="Download History as Excel",
+                    data=excel_buffer.getvalue(),
+                    file_name="cleaning_history.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    use_container_width=True
+                )
+
+        else:
+
+            st.info("No cleaning operations have been performed yet.")
+            
+        # Display current cleaning results
+        st.divider()
+
+        st.subheader("Current Working Dataset")
+
+        col1, col2, col3 = st.columns(3)
+
+        with col1:
+            st.metric(
+                "Total Rows",
+                f"{len(cleaned_df):,}"
+            )
+
+        with col2:
+            st.metric(
+                "Total Columns",
+                f"{len(cleaned_df.columns):,}"
+            )
+
+        with col3:
+            st.metric(
+                "Remaining Missing Values",
+                f"{cleaned_df.isna().sum().sum():,}"
+            )
+
+        st.dataframe(
+            cleaned_df.head(20),
+            width="stretch",
+            hide_index=True
+        )
+
+        # ======================================
+        # DOWNLOAD CLEANED DATASET
+        # ======================================
+
+        st.divider()
+
+        st.subheader("Download Cleaned Dataset")
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+
+            csv_data = cleaned_df.to_csv(
+                index=False
+            ).encode("utf-8-sig")
+
+            st.download_button(
+                label="Download as CSV",
+                data=csv_data,
+                file_name="cleaned_dataset.csv",
+                mime="text/csv",
+                use_container_width=True
+            )
+
+        with col2:
+
+            from io import BytesIO
+
+            excel_buffer = BytesIO()
+
+            with pd.ExcelWriter(
+                excel_buffer,
+                engine="openpyxl"
+            ) as writer:
+
+                cleaned_df.to_excel(
+                    writer,
+                    index=False,
+                    sheet_name="Cleaned Data"
+                )
+
+            st.download_button(
+                label="Download as Excel",
+                data=excel_buffer.getvalue(),
+                file_name="cleaned_dataset.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True
+            )
+
+    else:
+
+        st.info(
+            "Please upload a dataset using the sidebar "
+            "to start cleaning your data."
+        )
 
 # ==========================================
-# 11. VISUAL ANALYTICS PAGE
+# 12. VISUAL ANALYTICS PAGE
 # ==========================================
 
 elif page == "Visual Analytics":
@@ -1044,510 +1574,6 @@ elif page == "Visual Analytics":
         )
 
 # ==========================================
-# 12. DATA CLEANING PAGE
-# ==========================================
-
-elif page == "Data Cleaning":
-
-    st.title("🧹 Data Cleaning")
-
-    st.write(
-        "Clean your dataset while preserving the original uploaded data."
-    )
-
-    st.divider()
-
-    if df is not None:
-
-        cleaned_df = st.session_state.cleaned_df
-
-        st.subheader("Dataset Status")
-
-        col1, col2 = st.columns(2)
-
-        with col1:
-            st.metric(
-                "Original Dataset",
-                f"{len(df):,} rows × {len(df.columns):,} columns"
-            )
-
-        with col2:
-            st.metric(
-                "Working Dataset",
-                f"{len(cleaned_df):,} rows × {len(cleaned_df.columns):,} columns"
-            )
-
-        st.info(
-            "The original dataset is preserved. "
-            "Cleaning operations will be applied to the working dataset."
-        )
-
-        st.divider()
-
-        st.subheader("Missing Value Handling")
-
-        # Identify columns containing missing values
-        missing_columns = cleaned_df.columns[
-            cleaned_df.isna().any()
-        ].tolist()
-
-        if missing_columns:
-
-            st.write(
-                "Select a method and the columns you want to clean."
-            )
-
-            method = st.selectbox(
-                "Cleaning Method",
-                [
-                    "Remove rows",
-                    "Remove columns",
-                    "Mean",
-                    "Median",
-                    "Mode",
-                    "Custom Value"
-                ],
-                key="missing_cleaning_method"
-            )
-
-            # Restrict mean and median to numerical columns
-            if method in ["Mean", "Median"]:
-
-                available_columns = [
-                    column for column in missing_columns
-                    if pd.api.types.is_numeric_dtype(cleaned_df[column])
-                ]
-
-            else:
-
-                available_columns = missing_columns
-
-            if available_columns:
-
-                selected_columns = st.multiselect(
-                    "Select Columns",
-                    available_columns,
-                    key="missing_cleaning_columns"
-                )
-
-                fill_value = None
-
-                if method == "Custom Value":
-
-                    fill_value = st.text_input(
-                        "Enter Custom Value",
-                        placeholder="e.g. 0 or Unknown",
-                        key="missing_custom_value"
-                    )
-
-                if st.button(
-                    "Apply Cleaning",
-                    key="apply_missing_cleaning"
-                ):
-
-                    if not selected_columns:
-
-                        st.warning(
-                            "Please select at least one column."
-                        )
-
-                    elif method == "Custom Value" and not fill_value.strip():
-
-                        st.warning(
-                            "Please enter a custom value."
-                        )
-
-                    else:
-
-                        try:
-
-                            # Capture the dataset status before cleaning
-                            rows_before = len(cleaned_df)
-                            columns_before = len(cleaned_df.columns)
-                            missing_before = int(
-                                cleaned_df[selected_columns].isna().sum().sum()
-                            )
-
-                            # Capture dataset status before cleaning
-                            rows_before = len(cleaned_df)
-                            columns_before = len(cleaned_df.columns)
-                            missing_before = int(
-                                cleaned_df[selected_columns].isna().sum().sum()
-                            )
-
-                            # Apply missing value handling
-                            cleaned_df = handle_missing_values(
-                                cleaned_df,
-                                selected_columns,
-                                method,
-                                fill_value
-                            )
-
-                            # Calculate cleaning impact
-                            if method == "Remove rows":
-                                impact = f"{rows_before - len(cleaned_df):,} rows removed"
-
-                            elif method == "Remove columns":
-                                impact = f"{columns_before - len(cleaned_df.columns):,} columns removed"
-
-                            else:
-                                impact = f"{missing_before:,} missing values handled"
-
-                            # Record cleaning operation
-                            st.session_state.cleaning_history.append({
-                                "Time": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S"),
-                                "Operation": "Missing Value Handling",
-                                "Details": f"{method} | Columns: {', '.join(selected_columns)}",
-                                "Impact": impact
-                            })
-
-                            st.session_state.cleaned_df = cleaned_df
-                            st.rerun()
-
-                            st.success(
-                                "Missing value cleaning applied successfully!"
-                            )
-
-                        except Exception as e:
-
-                            st.error(
-                                f"Unable to clean the selected columns: {e}"
-                            )
-
-            else:
-
-                st.info(
-                    "No numerical columns with missing values are available."
-                )
-
-        else:
-
-            st.success(
-                "No missing values found in the working dataset."
-            )
-
-        # ======================================
-        # DUPLICATE REMOVAL
-        # ======================================
-
-        st.divider()
-
-        st.subheader("Duplicate Removal")
-
-        duplicate_count = cleaned_df.duplicated().sum()
-
-        col1, col2 = st.columns(2)
-
-        with col1:
-            st.metric(
-                "Duplicate Rows",
-                f"{duplicate_count:,}"
-            )
-
-        with col2:
-            st.metric(
-                "Rows Before Cleaning",
-                f"{len(cleaned_df):,}"
-            )
-
-        if duplicate_count > 0:
-
-            if st.button(
-                "Remove Duplicate Rows",
-                key="remove_cleaning_duplicates"
-            ):
-
-                cleaned_df, removed_count = remove_duplicates(
-                    cleaned_df
-                )
-
-                st.session_state.cleaning_history.append({
-                    "Time": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S"),
-                    "Operation": "Duplicate Removal",
-                    "Details": "Remove duplicate rows",
-                    "Impact": f"{removed_count:,} rows removed"
-                })
-
-                st.session_state.cleaned_df = cleaned_df
-                st.rerun()
-
-                st.success(
-                    f"Successfully removed {removed_count:,} duplicate rows."
-                )
-
-        else:
-
-            st.success(
-                "No duplicate rows found in the working dataset."
-            )
-
-        # ======================================
-        # OUTLIER HANDLING
-        # ======================================
-
-        st.divider()
-
-        st.subheader("Outlier Handling")
-
-        numerical_columns = cleaned_df.select_dtypes(
-            include=["number"]
-        ).columns.tolist()
-
-        if numerical_columns:
-
-            detection_method = st.selectbox(
-                "Outlier Detection Method",
-                ["IQR", "Z-score"],
-                key="cleaning_outlier_method"
-            )
-
-            cleaning_method = st.selectbox(
-                "Cleaning Action",
-                ["Remove rows", "Cap values"],
-                key="cleaning_outlier_action"
-            )
-
-            selected_outlier_columns = st.multiselect(
-                "Select Numerical Columns",
-                numerical_columns,
-                key="cleaning_outlier_columns"
-            )
-
-            threshold = 3.0
-
-            if detection_method == "Z-score":
-
-                threshold = st.number_input(
-                    "Z-score Threshold",
-                    min_value=0.1,
-                    value=3.0,
-                    step=0.5,
-                    key="cleaning_zscore_threshold"
-                )
-
-            if st.button(
-                "Apply Outlier Handling",
-                key="apply_outlier_cleaning"
-            ):
-
-                if not selected_outlier_columns:
-
-                    st.warning(
-                        "Please select at least one numerical column."
-                    )
-
-                else:
-
-                    try:
-
-                        cleaned_df, affected_count = handle_outliers(
-                            cleaned_df,
-                            selected_outlier_columns,
-                            detection_method,
-                            cleaning_method,
-                            threshold
-                        )
-
-                        # Calculate cleaning impact
-                        if cleaning_method == "Remove rows":
-                            impact = f"{affected_count:,} rows removed"
-                        else:
-                            impact = f"{affected_count:,} values capped"
-
-                        # Record cleaning operation
-                        st.session_state.cleaning_history.append({
-                            "Time": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S"),
-                            "Operation": "Outlier Handling",
-                            "Details": (
-                                f"{detection_method} | {cleaning_method} | "
-                                f"Columns: {', '.join(selected_outlier_columns)}"
-                            ),
-                            "Impact": impact
-                        })
-
-                        st.session_state.cleaned_df = cleaned_df
-                        st.rerun()
-
-                        if cleaning_method == "Remove rows":
-
-                            st.success(
-                                f"Successfully removed {affected_count:,} rows containing outliers."
-                            )
-
-                        else:
-
-                            st.success(
-                                f"Successfully capped {affected_count:,} outlier values."
-                            )
-
-                    except Exception as e:
-
-                        st.error(
-                            f"Unable to handle outliers: {e}"
-                        )
-
-        else:
-
-            st.info(
-                "No numerical columns are available for outlier handling."
-            )
-
-        # ======================================
-        # CLEANING HISTORY
-        # ======================================
-
-        st.divider()
-        st.subheader("Cleaning History")
-
-        if st.session_state.cleaning_history:
-
-            history_df = pd.DataFrame(
-                st.session_state.cleaning_history
-            )
-
-            st.dataframe(
-                history_df,
-                width="stretch",
-                hide_index=True
-            )
-
-            st.divider()
-
-            st.subheader("Download Cleaning History")
-
-            col1, col2 = st.columns(2)
-
-            with col1:
-
-                csv_history = history_df.to_csv(
-                    index=False
-                ).encode("utf-8-sig")
-
-                st.download_button(
-                    label="Download History as CSV",
-                    data=csv_history,
-                    file_name="cleaning_history.csv",
-                    mime="text/csv",
-                    use_container_width=True
-                )
-
-            with col2:
-
-                from io import BytesIO
-
-                excel_buffer = BytesIO()
-
-                with pd.ExcelWriter(
-                    excel_buffer,
-                    engine="openpyxl"
-                ) as writer:
-
-                    history_df.to_excel(
-                        writer,
-                        index=False,
-                        sheet_name="Cleaning History"
-                    )
-
-                st.download_button(
-                    label="Download History as Excel",
-                    data=excel_buffer.getvalue(),
-                    file_name="cleaning_history.xlsx",
-                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    use_container_width=True
-                )
-
-        else:
-
-            st.info("No cleaning operations have been performed yet.")
-            
-        # Display current cleaning results
-        st.divider()
-
-        st.subheader("Current Working Dataset")
-
-        col1, col2, col3 = st.columns(3)
-
-        with col1:
-            st.metric(
-                "Total Rows",
-                f"{len(cleaned_df):,}"
-            )
-
-        with col2:
-            st.metric(
-                "Total Columns",
-                f"{len(cleaned_df.columns):,}"
-            )
-
-        with col3:
-            st.metric(
-                "Remaining Missing Values",
-                f"{cleaned_df.isna().sum().sum():,}"
-            )
-
-        st.dataframe(
-            cleaned_df.head(20),
-            width="stretch",
-            hide_index=True
-        )
-
-        # ======================================
-        # DOWNLOAD CLEANED DATASET
-        # ======================================
-
-        st.divider()
-
-        st.subheader("Download Cleaned Dataset")
-
-        col1, col2 = st.columns(2)
-
-        with col1:
-
-            csv_data = cleaned_df.to_csv(
-                index=False
-            ).encode("utf-8-sig")
-
-            st.download_button(
-                label="Download as CSV",
-                data=csv_data,
-                file_name="cleaned_dataset.csv",
-                mime="text/csv",
-                use_container_width=True
-            )
-
-        with col2:
-
-            from io import BytesIO
-
-            excel_buffer = BytesIO()
-
-            with pd.ExcelWriter(
-                excel_buffer,
-                engine="openpyxl"
-            ) as writer:
-
-                cleaned_df.to_excel(
-                    writer,
-                    index=False,
-                    sheet_name="Cleaned Data"
-                )
-
-            st.download_button(
-                label="Download as Excel",
-                data=excel_buffer.getvalue(),
-                file_name="cleaned_dataset.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                use_container_width=True
-            )
-
-    else:
-
-        st.info(
-            "Please upload a dataset using the sidebar "
-            "to start cleaning your data."
-        )
-
-# ==========================================
 # 13. EDA REPORT PAGE
 # ==========================================
 
@@ -1598,9 +1624,17 @@ elif page == "EDA Report":
 
         st.subheader("Download Report")
 
+        # Only use cleaning history for the Cleaned Dataset report
+        cleaning_history = (
+            st.session_state.cleaning_history
+            if dataset_option == "Cleaned Dataset"
+            else []
+        )
+
         report_html = generate_eda_report(
             report_df,
-            st.session_state.file_name
+            st.session_state.file_name,
+            cleaning_history=cleaning_history
         )
 
         report_filename = (

@@ -29,3 +29,6 @@ notebooks/
 # Temporary files
 *.tmp
 *.log
+
+# local quickstart file
+quickstart.txt

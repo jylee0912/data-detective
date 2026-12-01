@@ -5,10 +5,26 @@ from modules.missing_values import create_missing_value_chart
 from modules.visualisation import create_correlation_heatmap, create_histogram, create_bar_chart
 import html
 
-def generate_eda_report(df, file_name):
+def generate_eda_report(df, file_name, cleaning_history=None):
     """
     Generate an HTML EDA report for a dataset.
     """
+
+    # Cleaning history
+    cleaning_history = cleaning_history or []
+
+    cleaning_operations = {
+        entry.get("Operation")
+        for entry in cleaning_history
+    }
+
+    def get_cleaning_impact(operation):
+        """Return the latest recorded impact for a cleaning operation."""
+        for entry in reversed(cleaning_history):
+            if entry.get("Operation") == operation:
+                return entry.get("Impact", "Action recorded")
+
+        return None
 
     # Dataset overview
     overview = pd.DataFrame({
@@ -584,22 +600,88 @@ def generate_eda_report(df, file_name):
     # Recommended next steps
     recommendations = []
 
+    # Check completed cleaning operations
+    missing_handled = (
+        "Missing Value Handling" in cleaning_operations
+    )
+
+    duplicates_handled = (
+        "Duplicate Removal" in cleaning_operations
+    )
+
+    outliers_handled = (
+        "Outlier Handling" in cleaning_operations
+    )
+
     # Missing values
-    if total_missing > 0:
+    if missing_handled:
+
+        impact = get_cleaning_impact("Missing Value Handling")
+
+        if total_missing > 0:
+            recommendations.append(
+                f"Missing-value handling has already been performed "
+                f"({impact}). The current dataset still contains "
+                f"{total_missing:,} missing values. "
+                f"Review the remaining missing values if further "
+                f"treatment is required."
+            )
+        else:
+            recommendations.append(
+                "Missing-value handling has been performed. "
+                "No missing values remain in the current dataset."
+            )
+
+    elif total_missing > 0:
         recommendations.append(
             "Review missing values and consider an appropriate "
             "treatment method, such as imputation or removal."
         )
 
     # Duplicate records
-    if duplicate_count > 0:
+    if duplicates_handled:
+
+        impact = get_cleaning_impact("Duplicate Removal")
+
+        if duplicate_count > 0:
+            recommendations.append(
+                f"Duplicate review has already been performed "
+                f"({impact}). The current dataset contains "
+                f"{duplicate_count:,} remaining duplicate rows. "
+                f"These may have been intentionally retained during "
+                f"manual review."
+            )
+        else:
+            recommendations.append(
+                "Duplicate review has been completed. "
+                "No duplicate rows remain in the current dataset."
+            )
+
+    elif duplicate_count > 0:
         recommendations.append(
             "Investigate duplicate records and determine whether "
             "they should be removed to avoid double-counting."
         )
 
     # Potential outliers
-    if total_outliers > 0:
+    if outliers_handled:
+
+        impact = get_cleaning_impact("Outlier Handling")
+
+        if total_outliers > 0:
+            recommendations.append(
+                f"Outlier handling has already been performed "
+                f"({impact}). The current dataset still contains "
+                f"{total_outliers:,} potential outlier values. "
+                f"Review the remaining outliers where necessary."
+            )
+        else:
+            recommendations.append(
+                "Outlier handling has been performed. "
+                "No potential outliers remain based on the IQR method."
+            )
+
+    elif total_outliers > 0:
         recommendations.append(
             "Inspect potential outliers to determine whether they "
             "represent valid observations or data quality issues."
@@ -613,7 +695,7 @@ def generate_eda_report(df, file_name):
             "features for machine learning."
         )
 
-    # No issues detected
+    # No recommendations
     if not recommendations:
         recommendations.append(
             "No major data quality issues were detected. "
